@@ -11,20 +11,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Generate Ide Tanpa Login
+
+      - name: Generate Ide + Bikin Video + Upload
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
         run: |
-          python -c "
-          import urllib.request, random, urllib.parse
-          stok = ['Coklat + Marshmallow di Microwave 60 Detik', 'Mie Instan di Microwave', 'Popcorn Microwave Meledak', 'Telur di Microwave Jangan Ditiru', 'Es Batu Masuk Microwave']
-          try:
-              url = 'https://text.pollinations.ai/' + urllib.parse.quote('Kasih 1 ide Shorts microwave viral')
-              req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
-              with urllib.request.urlopen(req, timeout=30) as r:
-                  ide = r.read().decode('utf-8')[:2000]
-          except:
-              ide = random.choice(stok)
-          print(ide)
-          open('ide.txt','w').write(ide)
-          "
-      - name: Lihat Hasil
-        run: cat ide.txt
+          pip install google-api-python-client google-auth-oauthlib google-auth pillow
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          python main.py

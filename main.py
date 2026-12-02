@@ -112,7 +112,7 @@ def make_content(excluded_topics=None):
 
 def poll_agnes(video_id, api_key, model):
     url = "https://apihub.agnes-ai.com/agnesapi"
-    for _ in range(4):
+    for _ in range(80):
         time.sleep(15)
         response = requests.get(url, headers={"Authorization": f"Bearer {api_key}"},
                                 params={"video_id": video_id, "model_name": model},
@@ -130,7 +130,7 @@ def poll_agnes(video_id, api_key, model):
             return output
         if status in ("failed", "error", "cancelled", "canceled"):
             raise RuntimeError(f"Agnes gagal: {data.get('error')}")
-    raise TimeoutError("Agnes belum selesai dalam 1 menit; lanjut ke generator gratis")
+    raise TimeoutError("Agnes belum selesai dalam 20 menit; lanjut ke generator cadangan")
 
 def generate_agnes(prompt):
     key = os.getenv("AGNES_API_KEY")

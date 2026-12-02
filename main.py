@@ -13,9 +13,6 @@ from pathlib import Path
 
 import requests
 from PIL import Image, ImageDraw, ImageFont
-from googleapiclient.discovery import build
-from googleapiclient.http import MediaFileUpload
-from google.oauth2.credentials import Credentials
 
 ROOT = Path(".")
 VIDEO_FILE = ROOT / "shorts_raw.mp4"
@@ -363,40 +360,6 @@ def assemble_video(has_voice):
     subprocess.run(command, check=True)
     subprocess.run(["ffmpeg", "-y", "-ss", "1", "-i", str(FINAL_FILE),
                     "-frames:v", "1", "-q:v", "2", str(THUMB_FILE)], check=True)
-
-def upload_to_youtube(content, provider):
-    creds = Credentials(
-        None,
-        refresh_token=os.environ["YT_REFRESH_TOKEN"],
-        token_uri="https://oauth2.googleapis.com/token",
-        client_id=os.environ["YT_CLIENT_ID"],
-        client_secret=os.environ["YT_CLIENT_SECRET"]
-    )
-    youtube = build("youtube", "v3", credentials=creds)
-    title = content["title"][:90]
-    description = (content["description"] + f"\n\nVisual dibuat dengan {provider}. #shorts")[:4900]
-    request = youtube.videos().insert(
-        part="snippet,status",
-        body={
-            "snippet": {"title": title, "description": description,
-                        "categoryId": "27", "tags": ["shorts", "edukasi", "fakta", "sains"]},
-            "status": {"privacyStatus": os.getenv("YOUTUBE_PRIVACY", "public"),
-                       "madeForKids": False}
-        },
-        media_body=MediaFileUpload(str(FINAL_FILE), mimetype="video/mp4", resumable=True)
-    )
-    result = request.execute()
-    video_id = result["id"]
-    log(f"Upload berhasil: https://youtube.com/shorts/{video_id}")
-    try:
-        youtube.thumbnails().set(
-            videoId=video_id,
-            media_body=MediaFileUpload(str(THUMB_FILE), mimetype="image/jpeg")
-        ).execute()
-        log("Thumbnail berhasil dipasang.")
-    except Exception as exc:
-        log(f"Thumbnail tidak dipasang (opsional): {exc}")
-    return video_id
 
 def safe_filename(value):
     value = re.sub(r"[^A-Za-z0-9À-ÿ_-]+", "_", str(value)).strip("_")

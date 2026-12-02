@@ -226,6 +226,60 @@ def download_video(url):
     if VIDEO_FILE.stat().st_size < 10000:
         raise RuntimeError("File video hasil generator terlalu kecil atau tidak valid")
 
+def generate_free_motion_video(prompt):
+    """Free local fallback: create an animated educational motion-graphic video without a paid video API."""
+    log("Beralih ke generator motion-graphic gratis (tanpa API video)...")
+    from PIL import Image, ImageDraw, ImageFont
+    import textwrap
+
+    w, h = 720, 1280
+    font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+    try:
+        title_font = ImageFont.truetype(font_path, 48)
+        small_font = ImageFont.truetype(font_path, 28)
+    except Exception:
+        title_font = ImageFont.load_default()
+        small_font = ImageFont.load_default()
+
+    clean = re.sub(r"[^A-Za-z0-9À-ÿ ,:?-]", " ", prompt)
+    words = [x for x in re.split(r"[,.;:]", clean) if len(x.strip()) > 8]
+    topic = (words[0].strip() if words else "Fakta menarik hari ini")[:58]
+    cards = [
+        ("TAHUKAH KAMU?", topic),
+        ("BAGAIMANA CARANYA?", "Semuanya dimulai dari prinsip sederhana"),
+        ("INI YANG TERJADI", "Bagian-bagian bekerja saling terhubung"),
+        ("KESIMPULAN", "Hal sederhana bisa mengubah dunia"),
+    ]
+    frames_dir = ROOT / "motion_frames"
+    frames_dir.mkdir(exist_ok=True)
+    for i, (heading, body) in enumerate(cards):
+        img = Image.new("RGB", (w, h), (8 + i*3, 15 + i*4, 34 + i*5))
+        d = ImageDraw.Draw(img)
+        for y in range(0, h, 8):
+            shade = int(18 + 24*y/h)
+            d.line((0, y, w, y), fill=(8, shade, min(90, shade*2)), width=8)
+        d.ellipse((70, 230, 650, 810), outline=(45, 180, 220), width=8)
+        d.ellipse((160, 320, 560, 720), outline=(130, 90, 220), width=6)
+        d.arc((100, 260, 620, 790), 15, 300, fill=(255, 190, 90), width=9)
+        d.rounded_rectangle((42, 890, 678, 1190), radius=30, fill=(5, 12, 27), outline=(55, 120, 170), width=3)
+        d.text((55, 110), heading, font=small_font, fill=(90, 220, 245))
+        lines = textwrap.wrap(body, width=23)
+        y = 955
+        for line in lines[:4]:
+            d.text((70, y), line, font=title_font, fill=(245, 248, 255), stroke_width=1)
+            y += 65
+        img.save(frames_dir / f"card_{i:02d}.png")
+    concat = ROOT / "motion_concat.txt"
+    concat.write_text("".join(f"file '{(frames_dir / f'card_{i:02d}.png').resolve()}'\\nduration 3\\n" for i in range(4)) +
+                      f"file '{(frames_dir / 'card_03.png').resolve()}'\\n", encoding="utf-8")
+    subprocess.run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(concat),
+                    "-vf", "scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,format=yuv420p",
+                    "-r", "30", "-c:v", "libx264", "-preset", "ultrafast", "-t", "12",
+                    str(VIDEO_FILE)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if not VIDEO_FILE.exists() or VIDEO_FILE.stat().st_size < 10000:
+        raise RuntimeError("Generator motion-graphic gratis gagal membuat video")
+    return "Free Motion Graphics"
+
 def generate_video(prompt):
     providers = []
     if os.getenv("AGNES_API_KEY"):
@@ -234,10 +288,7 @@ def generate_video(prompt):
         model_list = os.getenv("BIGMODEL_VIDEO_MODELS", os.getenv("BIGMODEL_VIDEO_MODEL", "seedance-2.0-fast"))
         for model_name in [m.strip() for m in model_list.split(",") if m.strip()]:
             providers.append((f"BigModel/{model_name}", lambda model_name=model_name: generate_bigmodel(prompt, model_name)))
-    if not providers:
-        raise RuntimeError("Belum ada API generator aktif. Tambahkan AGNES_API_KEY di GitHub Secrets.")
-
-    start_index = load_provider_index() % len(providers)
+    start_index = load_provider_index() % max(1, len(providers))
     ordered = providers[start_index:] + providers[:start_index]
     errors = []
     for offset, (name, generator) in enumerate(ordered):
@@ -245,15 +296,19 @@ def generate_video(prompt):
             log(f"Mencoba generator: {name}")
             url = generator()
             download_video(url)
-            next_index = (start_index + offset + 1) % len(providers)
+            next_index = (start_index + offset + 1) % max(1, len(providers))
             save_provider_index(next_index)
-            log(f"Video berhasil dibuat oleh {name}. Provider berikutnya akan dicoba pada jadwal selanjutnya.")
+            log(f"Video berhasil dibuat oleh {name}.")
             return name
         except Exception as exc:
             message = str(exc)
             log(f"{name} gagal/dilewati: {message[:500]}")
             errors.append(f"{name}: {message[:300]}")
-    raise RuntimeError("Semua generator gagal. " + " | ".join(errors))
+
+    # Always retain an automatic no-API fallback when hosted video services are unavailable.
+    provider = generate_free_motion_video(prompt)
+    log("Generator gratis lokal berhasil dipakai sebagai cadangan.")
+    return provider
 
 def make_voice_and_subtitles(narration):
     try:

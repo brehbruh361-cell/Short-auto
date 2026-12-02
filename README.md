@@ -17,7 +17,7 @@ Required (existing YouTube connection):
 - `YT_REFRESH_TOKEN`
 
 Video generator:
-- `AGNES_API_KEY` — create a key at the Agnes AI platform. Free/default video access is rate-limited; provider limits can change.
+- `AGNES_API_KEY` — create a key at the [Agnes AI platform](https://platform.agnes-ai.com/). Free/default video access is rate-limited; provider limits can change.\n- Repository variable `AGNES_VIDEO_MODEL` — optional model ID; default `agnes-video-2.5-flash`.
 
 Optional fallback:
 - `BIGMODEL_API_KEY` — BigModel.io key.

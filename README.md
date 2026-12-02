@@ -1,24 +1,59 @@
 # Short-auto
 
-Generator batch YouTube Shorts berbahasa Indonesia yang berjalan di GitHub Actions. **Tidak mengunggah ke YouTube**: hasilnya disediakan sebagai ZIP untuk diunduh dan diunggah sendiri.
+Generator batch YouTube Shorts berbahasa Indonesia yang berjalan di GitHub Actions dan dapat menerbitkan hasilnya langsung ke YouTube sebagai **PUBLIK**.
 
 ## Cara kerja
-1. Jalankan workflow **Actions → Shorts Auto → Run workflow**.
-2. Pilih jumlah video dalam satu batch (1–5; default 5).
-3. Generator membuat video MP4 vertikal 9:16, voice-over Indonesia, subtitle, thumbnail, dan metadata untuk setiap video.
-4. Unduh ZIP dari bagian **Artifacts** pada halaman hasil workflow, ekstrak di HP, lalu unggah video satu per satu ke YouTube.
-5. Artifact disimpan GitHub selama 3 hari; unduh sebelum kedaluwarsa dan pindahkan MP4 ke kartu memori jika ingin menyimpannya.
+1. Workflow berjalan otomatis setiap hari pukul **07.00 WIB** (00:00 UTC), atau bisa dijalankan manual dari **Actions → Shorts Auto → Run workflow**.
+2. Jadwal otomatis membuat 1 video per hari. Run manual dapat membuat 1–5 video.
+3. Generator membuat video vertikal 9:16, voice-over Indonesia, subtitle, thumbnail, dan metadata.
+4. Setelah render berhasil, `upload_youtube.py` mengunggah MP4 ke channel YouTube yang terhubung dengan OAuth dan menerbitkannya sebagai **PUBLIC**.
+5. Riwayat video yang sudah diunggah disimpan di `youtube_uploaded.json` untuk mencegah unggah ulang saat workflow dijalankan kembali.
+6. ZIP batch tetap disimpan sebagai GitHub Actions Artifact selama 3 hari sebagai salinan cadangan.
 
-## API / Secrets
-Simpan kunci hanya di **Settings → Secrets and variables → Actions**.
-- `AGNES_API_KEY` — kunci Agnes AI (free model availability/rate limits can change).
-- `REPLICATE_API_TOKEN` — token Replicate; `minimax/video-01` is listed in Replicate's Try for Free collection, but free runs are limited and eventually require billing. This is an optional fallback.
-- Opsional berbayar: `BIGMODEL_API_KEY` dan `BIGMODEL_MAX_COST_USD` untuk fallback BigModel.io dengan batas estimasi biaya. Ini bukan generator gratis; biarkan batas 0/kosong untuk menonaktifkan.
-- Variabel opsional: `AGNES_VIDEO_MODEL`, `BIGMODEL_VIDEO_MODELS`, `BIGMODEL_VIDEO_MODEL`.
-- Tidak diperlukan lagi `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, atau `YT_REFRESH_TOKEN`.
+## Wajib disiapkan satu kali
 
-## Durasi dan batas
-Agnes meminta klip 12 detik; Replicate MiniMax Video-01 menghasilkan klip sekitar 6 detik. Batch berarti beberapa file video terpisah, **bukan satu video panjang**. Durasi dan jumlah yang benar-benar selesai bergantung pada kuota, waktu antrean, dan keberhasilan API. Replicate hanya memberi sejumlah kecil free trial runs; bukan kuota gratis harian permanen. Fallback motion-graphic gratis dapat dipakai bila generator video gagal, tetapi tampilannya lebih sederhana daripada video AI sinematik.
+### 1. Google / YouTube OAuth
+- Buat project di Google Cloud Console.
+- Aktifkan **YouTube Data API v3**.
+- Konfigurasikan OAuth consent screen dan tambahkan akun Google channel sebagai test user jika aplikasi masih dalam mode Testing.
+- Buat OAuth Client ID.
+- Dapatkan refresh token dengan scope `https://www.googleapis.com/auth/youtube.upload`.
+- Jangan pernah memasukkan password Google atau token ke dalam file repo.
 
-## Jadwal
-Workflow tetap dijadwalkan sekali sehari pukul 07.00 WIB dan juga bisa dijalankan manual. Setiap run menyimpan ZIP sebagai artifact selama 3 hari. Workflow tidak berjalan hanya karena file repo diubah.
+### 2. GitHub Actions Secrets
+Buka **Settings → Secrets and variables → Actions → New repository secret**, lalu tambahkan:
+
+| Secret | Isi |
+|---|---|
+| `YOUTUBE_CLIENT_ID` | OAuth Client ID dari Google Cloud |
+| `YOUTUBE_CLIENT_SECRET` | OAuth Client Secret |
+| `YOUTUBE_REFRESH_TOKEN` | Refresh token OAuth dengan scope upload YouTube |
+| `AGNES_API_KEY` | API key generator Agnes (atau gunakan provider alternatif) |
+| `REPLICATE_API_TOKEN` | Opsional, token Replicate |
+| `BIGMODEL_API_KEY` | Opsional, provider berbayar; jangan aktifkan jika tidak ingin biaya |
+| `BIGMODEL_MAX_COST_USD` | Batas biaya BigModel; harus > 0 agar provider ini aktif |
+
+Kunci hanya disimpan di GitHub Secrets, jangan commit ke repo dan jangan kirim lewat chat.
+
+## Generator video dan biaya
+- Agnes AI dicoba jika `AGNES_API_KEY` tersedia.
+- Replicate MiniMax Video-01 adalah fallback jika token tersedia; free trial terbatas dan dapat memerlukan billing.
+- BigModel hanya dipakai jika API key tersedia dan `BIGMODEL_MAX_COST_USD` diatur di atas 0.
+- Jika semua provider video gagal, generator motion-graphic lokal gratis menjadi fallback.
+- Model, kuota gratis, antrean, dan harga provider dapat berubah. Workflow tidak menjamin video sinematik gratis tanpa batas.
+
+## YouTube upload
+- Upload diatur ke **PUBLIC** langsung setelah video selesai dirender.
+- Setiap upload memakai YouTube Data API; kuota API harian Google berlaku. Upload video menggunakan kuota yang besar, sehingga jumlah upload per hari dibatasi kuota project.
+- YouTube dapat memerlukan verifikasi/kelayakan channel untuk fitur tertentu.
+- Pastikan hak cipta musik, visual, dan materi video aman sebelum mengaktifkan publikasi otomatis.
+- Jangan set channel atau konten sebagai dibuat untuk anak-anak kecuali memang sesuai; uploader saat ini mengirim `selfDeclaredMadeForKids=false`.
+
+## Catatan penting OAuth
+Jika OAuth consent screen berada dalam mode **Testing** dengan akun eksternal, refresh token untuk scope YouTube dapat kedaluwarsa setelah 7 hari. Untuk otomasi jangka panjang, konfigurasi status consent screen dan kebijakan verifikasi Google dengan benar. Jangan anggap login OAuth sekali pasti berlaku selamanya.
+
+## Troubleshooting
+- Workflow berhenti sebelum render jika tiga secret YouTube belum lengkap, agar tidak menghabiskan kredit generator tanpa bisa upload.
+- Jika muncul `invalid_grant`, refresh token kedaluwarsa/dicabut atau OAuth client tidak cocok; buat refresh token baru.
+- Jika muncul `quotaExceeded`, tunggu kuota YouTube API direset atau ajukan kenaikan kuota.
+- Video yang telah tercatat di `youtube_uploaded.json` tidak diunggah ulang.

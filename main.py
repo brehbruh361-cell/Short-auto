@@ -90,12 +90,12 @@ def make_content():
         log(f"Agnes text gagal; lanjut memakai ide cadangan: {exc}")
         return fallback
 
-def poll_agnes(video_id, api_key):
+def poll_agnes(video_id, api_key, model):
     url = "https://apihub.agnes-ai.com/agnesapi"
     for _ in range(120):
         time.sleep(15)
         response = requests.get(url, headers={"Authorization": f"Bearer {api_key}"},
-                                params={"video_id": video_id, "model_name": "agnes-video-v2.0"},
+                                params={"video_id": video_id, "model_name": model},
                                 timeout=60)
         response.raise_for_status()
         data = response.json()
@@ -116,17 +116,19 @@ def generate_agnes(prompt):
     key = os.getenv("AGNES_API_KEY")
     if not key:
         raise RuntimeError("AGNES_API_KEY belum dipasang")
-    log("Mencoba generator video Agnes AI (jalur gratis jika akun memenuhi syarat)...")
+    model = os.getenv("AGNES_VIDEO_MODEL", "agnes-video-2.5-flash")
+    log(f"Mencoba generator video Agnes AI: {model}...")
     response = requests.post(
         "https://apihub.agnes-ai.com/v1/videos",
         headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
         json={
-            "model": "agnes-video-v2.0",
+            "model": model,
             "prompt": prompt,
-            "width": 768,
-            "height": 1365,
-            "num_frames": 361,
-            "frame_rate": 24
+            "mode": "text",
+            "seconds": "12",
+            "size": "720P",
+            "aspect_ratio": "9:16",
+            "n": 1
         },
         timeout=120
     )
@@ -135,7 +137,7 @@ def generate_agnes(prompt):
     video_id = data.get("video_id") or data.get("id")
     if not video_id:
         raise RuntimeError(f"Respons Agnes tidak berisi video_id: {data}")
-    return poll_agnes(video_id, key)
+    return poll_agnes(video_id, key, model)
 
 def make_first_frame(prompt):
     image = Image.new("RGB", (720, 1280), (12, 18, 35))

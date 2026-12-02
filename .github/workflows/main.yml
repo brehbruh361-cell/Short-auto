@@ -3,18 +3,33 @@ on:
   schedule:
     - cron: '0 0 * * *'
   workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: shorts-auto
+  cancel-in-progress: false
 jobs:
   generate:
     runs-on: ubuntu-latest
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: pip install Pillow google-api-python-client google-auth
+          cache: 'pip'
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - run: python main.py
+      - run: pip install -r requirements.txt
+      - name: Generate and upload Short
+        run: python main.py
         env:
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          AGNES_API_KEY: ${{ secrets.AGNES_API_KEY }}
+          BIGMODEL_API_KEY: ${{ secrets.BIGMODEL_API_KEY }}
+          BIGMODEL_MAX_COST_USD: ${{ secrets.BIGMODEL_MAX_COST_USD }}
+          BIGMODEL_VIDEO_MODEL: ${{ vars.BIGMODEL_VIDEO_MODEL }}
+          TTS_VOICE: id-ID-ArdiNeural
+          YOUTUBE_PRIVACY: public

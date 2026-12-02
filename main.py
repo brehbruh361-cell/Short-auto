@@ -157,7 +157,7 @@ def make_first_frame(prompt):
     image.save(path)
     return "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode("ascii")
 
-def generate_bigmodel(prompt):
+def generate_bigmodel(prompt, model):
     key = os.getenv("BIGMODEL_API_KEY")
     max_cost = float(os.getenv("BIGMODEL_MAX_COST_USD", "0") or "0")
     if not key or max_cost <= 0:
@@ -165,7 +165,7 @@ def generate_bigmodel(prompt):
     log("Mengecek estimasi biaya BigModel sebelum membuat video...")
     headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
     body = {
-        "model": os.getenv("BIGMODEL_VIDEO_MODEL", "seedance-2.0-fast"),
+        "model": model,
         "prompt": prompt,
         "image": make_first_frame(prompt),
         "seconds": 10,

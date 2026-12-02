@@ -342,6 +342,8 @@ def main():
     missing = [name for name in required if not os.getenv(name)]
     if missing:
         raise RuntimeError("GitHub Secrets YouTube belum lengkap: " + ", ".join(missing))
+    if not os.getenv("AGNES_API_KEY") and not os.getenv("BIGMODEL_API_KEY"):
+        raise RuntimeError("Belum ada generator video aktif. Tambahkan AGNES_API_KEY atau BIGMODEL_API_KEY di GitHub Secrets.")
     content = make_content()
     log("IDE: " + content["title"])
     provider = generate_video(content["video_prompt"])

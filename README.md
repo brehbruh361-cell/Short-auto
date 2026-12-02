@@ -1,35 +1,23 @@
 # Short-auto
 
-Automated YouTube Shorts pipeline running on GitHub Actions (no phone needs to stay on).
+Generator batch YouTube Shorts berbahasa Indonesia yang berjalan di GitHub Actions. **Tidak mengunggah ke YouTube**: hasilnya disediakan sebagai ZIP untuk diunduh dan diunggah sendiri.
 
-## What it does
-1. Creates a new Indonesian short-video idea, narration, title, description and visual prompt with Agnes AI when `AGNES_API_KEY` is configured.
-2. Rotates generators round-robin after every successful upload; if one provider is unavailable or out of quota, it skips to the next.
-3. Adds Indonesian voice-over (Edge TTS), subtitles, vertical 9:16 formatting and a thumbnail.
-4. Uploads the finished Short to the connected YouTube channel.
+## Cara kerja
+1. Jalankan workflow **Actions → Shorts Auto → Run workflow**.
+2. Pilih jumlah video dalam satu batch (1–5; default 5).
+3. Generator membuat video MP4 vertikal 9:16, voice-over Indonesia, subtitle, thumbnail, dan metadata untuk setiap video.
+4. Unduh ZIP dari bagian **Artifacts** pada halaman hasil workflow, ekstrak di HP, lalu unggah video satu per satu ke YouTube.
+5. Artifact disimpan GitHub selama 3 hari; unduh sebelum kedaluwarsa dan pindahkan MP4 ke kartu memori jika ingin menyimpannya.
 
-## GitHub Actions secrets
-Keep API keys in **Settings → Secrets and variables → Actions → New repository secret**. Never put keys in source files or chat.
+## API / Secrets
+Simpan kunci hanya di **Settings → Secrets and variables → Actions**.
+- `AGNES_API_KEY` — kunci Agnes AI.
+- Opsional: `BIGMODEL_API_KEY` dan `BIGMODEL_MAX_COST_USD` untuk fallback berbayar dengan batas estimasi biaya. Biarkan batas 0/kosong untuk menonaktifkan.
+- Variabel opsional: `AGNES_VIDEO_MODEL`, `BIGMODEL_VIDEO_MODELS`, `BIGMODEL_VIDEO_MODEL`.
+- Tidak diperlukan lagi `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, atau `YT_REFRESH_TOKEN`.
 
-Required (existing YouTube connection):
-- `YT_CLIENT_ID`
-- `YT_CLIENT_SECRET`
-- `YT_REFRESH_TOKEN`
+## Durasi dan batas
+Generator Agnes saat ini meminta klip 12 detik per video. Batch berarti beberapa file video terpisah, **bukan satu video panjang**. Durasi dan jumlah yang benar-benar selesai bergantung pada kuota, waktu antrean, dan keberhasilan API. Fallback motion-graphic gratis dapat dipakai bila generator video gagal, tetapi tampilannya lebih sederhana daripada video AI sinematik.
 
-Video generator:
-- `AGNES_API_KEY` — create a key at the [Agnes AI platform](https://platform.agnes-ai.com/). Free/default video access is rate-limited; provider limits can change.
-- Repository variable `AGNES_VIDEO_MODEL` — optional model ID; default `agnes-video-2.5-flash`.
-
-Optional fallback:
-- `BIGMODEL_API_KEY` — BigModel.io key.
-- `BIGMODEL_MAX_COST_USD` — maximum allowed estimated cost per video, for example `0.10`. Leave unset or set `0` to disable this provider. The script runs a dry-run price estimate first and skips if the estimate exceeds this cap. BigModel video is pay-as-you-go; signup trial credit is not a permanent free tier.
-- Repository variable `BIGMODEL_VIDEO_MODELS` — optional comma-separated model IDs tried in order, for example `seedance-2.0-fast,kling-2.6-pro,minimax-h3,vidu-q3`. Only models actually available to your key will work.
-- Or use `BIGMODEL_VIDEO_MODEL` for one model ID; default `seedance-2.0-fast`.
-
-## Schedule
-Runs daily at 00:00 UTC (07:00 WIB) and can also be started manually from Actions → Shorts Auto → Run workflow.
-
-## Important
-- No provider offers guaranteed unlimited free video generation. Each successful upload advances the rotation, so the next scheduled video starts with the next configured generator. If a provider fails or runs out of quota, the script skips it and tries the next one. If all fail, it stops without uploading a fake video and retries at the next daily run.
-- Never enable a paid fallback unless you understand and accept its per-video cost.
-- Generated videos are set to public by default. Change `YOUTUBE_PRIVACY` in the workflow if needed.
+## Jadwal
+Workflow tetap dijadwalkan sekali sehari pukul 07.00 WIB dan juga bisa dijalankan manual. Setiap run menyimpan ZIP sebagai artifact selama 3 hari. Workflow tidak berjalan hanya karena file repo diubah.

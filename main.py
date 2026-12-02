@@ -140,24 +140,10 @@ def generate_agnes(prompt):
 def make_first_frame(prompt):
     image = Image.new("RGB", (720, 1280), (12, 18, 35))
     draw = ImageDraw.Draw(image)
-    try:
-        font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 42)
-    except Exception:
-        font = ImageFont.load_default()
-    words = re.sub(r"[^A-Za-z0-9 ]", "", prompt[:100]).split()
-    lines, line = [], ""
-    for word in words:
-        if len(line + " " + word) > 24:
-            lines.append(line)
-            line = word
-        else:
-            line = (line + " " + word).strip()
-    if line:
-        lines.append(line)
-    y = 430
-    for line in lines[:5]:
-        draw.text((50, y), line, fill="white", font=font)
-        y += 62
+    draw.ellipse((80, 220, 640, 780), fill=(27, 70, 105), outline=(80, 190, 220), width=8)
+    draw.ellipse((190, 330, 530, 670), fill=(19, 42, 72), outline=(145, 100, 220), width=7)
+    draw.arc((120, 280, 600, 850), 15, 300, fill=(255, 190, 90), width=10)
+    draw.rectangle((0, 1040, 720, 1280), fill=(7, 13, 25))
     path = ROOT / "first_frame.png"
     image.save(path)
     return "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode("ascii")
@@ -227,7 +213,9 @@ def generate_video(prompt):
     if os.getenv("AGNES_API_KEY"):
         providers.append(("Agnes AI", lambda: generate_agnes(prompt)))
     if os.getenv("BIGMODEL_API_KEY") and float(os.getenv("BIGMODEL_MAX_COST_USD", "0") or "0") > 0:
-        providers.append(("BigModel", lambda: generate_bigmodel(prompt)))
+        model_list = os.getenv("BIGMODEL_VIDEO_MODELS", os.getenv("BIGMODEL_VIDEO_MODEL", "seedance-2.0-fast"))
+        for model_name in [m.strip() for m in model_list.split(",") if m.strip()]:
+            providers.append((f"BigModel/{model_name}", lambda model_name=model_name: generate_bigmodel(prompt, model_name)))
     if not providers:
         raise RuntimeError("Belum ada API generator aktif. Tambahkan AGNES_API_KEY di GitHub Secrets.")
     errors = []

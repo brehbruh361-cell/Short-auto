@@ -28,6 +28,7 @@ jobs:
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
           AGNES_API_KEY: ${{ secrets.AGNES_API_KEY }}
+          AGNES_VIDEO_MODEL: ${{ vars.AGNES_VIDEO_MODEL }}
           BIGMODEL_API_KEY: ${{ secrets.BIGMODEL_API_KEY }}
           BIGMODEL_MAX_COST_USD: ${{ secrets.BIGMODEL_MAX_COST_USD }}
           BIGMODEL_VIDEO_MODEL: ${{ vars.BIGMODEL_VIDEO_MODEL }}

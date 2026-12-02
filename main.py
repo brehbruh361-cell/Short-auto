@@ -332,6 +332,8 @@ def generate_video(prompt):
     providers = []
     if os.getenv("AGNES_API_KEY"):
         providers.append(("Agnes AI", lambda: generate_agnes(prompt)))
+    if os.getenv("REPLICATE_API_TOKEN"):
+        providers.append(("Replicate MiniMax Video-01", lambda: generate_replicate(prompt)))
     if os.getenv("BIGMODEL_API_KEY") and float(os.getenv("BIGMODEL_MAX_COST_USD", "0") or "0") > 0:
         model_list = os.getenv("BIGMODEL_VIDEO_MODELS", os.getenv("BIGMODEL_VIDEO_MODEL", "seedance-2.0-fast"))
         for model_name in [m.strip() for m in model_list.split(",") if m.strip()]:

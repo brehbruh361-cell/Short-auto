@@ -4,7 +4,7 @@ on:
     - cron: '0 0 * * *'
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
   actions: read
 concurrency:
   group: shorts-auto
@@ -35,3 +35,11 @@ jobs:
           BIGMODEL_VIDEO_MODELS: ${{ vars.BIGMODEL_VIDEO_MODELS }}
           TTS_VOICE: id-ID-ArdiNeural
           YOUTUBE_PRIVACY: public
+
+      - name: Save generator rotation state
+        if: success()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add provider_state.json
+          git diff --cached --quiet || (git commit -m "Update generator rotation state" && git push)

@@ -131,7 +131,7 @@ def generate_agnes(prompt):
     key = os.getenv("AGNES_API_KEY")
     if not key:
         raise RuntimeError("AGNES_API_KEY belum dipasang")
-    model = os.getenv("AGNES_VIDEO_MODEL", "agnes-video-2.5-flash")
+    model = (os.getenv("AGNES_VIDEO_MODEL") or "").strip() or "agnes-video-2.5-flash"
     log(f"Mencoba generator video Agnes AI: {model}...")
     response = requests.post(
         "https://apihub.agnes-ai.com/v1/videos",
@@ -147,9 +147,10 @@ def generate_agnes(prompt):
         },
         timeout=120
     )
-    response.raise_for_status()
+    if not response.ok:
+        raise RuntimeError(f"Agnes HTTP {response.status}: {response.text[:1200]}")
     data = response.json()
-    video_id = data.get("video_id") or data.get("id")
+    video_id = data.get("video_id") or data.get("id") or data.get("task_id")
     if not video_id:
         raise RuntimeError(f"Respons Agnes tidak berisi video_id: {data}")
     return poll_agnes(video_id, key, model)

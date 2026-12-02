@@ -65,7 +65,7 @@ def make_content():
             "https://apihub.agnes-ai.com/v1/chat/completions",
             headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
             json={
-                "model": "agnes-2.5-flash",
+                "model": "agnes-3.0-flash",
                 "messages": [
                     {"role": "system", "content": "You are a professional YouTube Shorts educational producer. Return ONLY valid JSON with keys title, description, narration, video_prompt. Indonesian language. Title max 85 characters. Narration 20-30 Indonesian words, engaging hook first, factual and easy to understand. video_prompt must be detailed English prompt for a vertical 9:16 cinematic educational video, visually coherent, no text, no subtitles, no logos, no watermark. Pick a fresh topic from science, history, technology, engineering, nature, mysteries or everyday objects. Avoid repeating obvious topics."},
                     {"role": "user", "content": f"Create one original short video idea in category {topic_type}; inspiration topic: {topic}. Make it visually interesting and explain one clear thing."}

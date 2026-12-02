@@ -415,7 +415,7 @@ def safe_filename(value):
 
 
 def main():
-    if not os.getenv("AGNES_API_KEY") and not os.getenv("BIGMODEL_API_KEY"):
+    if not os.getenv("AGNES_API_KEY") and not os.getenv("BIGMODEL_API_KEY") and not os.getenv("REPLICATE_API_TOKEN"):
         raise RuntimeError("Belum ada generator video aktif. Tambahkan AGNES_API_KEY atau BIGMODEL_API_KEY di GitHub Secrets.")
 
     try:

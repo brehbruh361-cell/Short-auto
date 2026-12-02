@@ -4,7 +4,7 @@ Automated YouTube Shorts pipeline running on GitHub Actions (no phone needs to s
 
 ## What it does
 1. Creates a new Indonesian short-video idea, narration, title, description and visual prompt with Agnes AI when `AGNES_API_KEY` is configured.
-2. Tries video generators in order: Agnes AI first, then BigModel if explicitly enabled.
+2. Rotates generators round-robin after every successful upload; if one provider is unavailable or out of quota, it skips to the next.
 3. Adds Indonesian voice-over (Edge TTS), subtitles, vertical 9:16 formatting and a thumbnail.
 4. Uploads the finished Short to the connected YouTube channel.
 
@@ -30,6 +30,6 @@ Optional fallback:
 Runs daily at 00:00 UTC (07:00 WIB) and can also be started manually from Actions → Shorts Auto → Run workflow.
 
 ## Important
-- No provider offers guaranteed unlimited free video generation. If all configured generators fail or run out of quota, the workflow stops without uploading a fake video. It tries again on the next scheduled run.
+- No provider offers guaranteed unlimited free video generation. Each successful upload advances the rotation, so the next scheduled video starts with the next configured generator. If a provider fails or runs out of quota, the script skips it and tries the next one. If all fail, it stops without uploading a fake video and retries at the next daily run.
 - Never enable a paid fallback unless you understand and accept its per-video cost.
 - Generated videos are set to public by default. Change `YOUTUBE_PRIVACY` in the workflow if needed.

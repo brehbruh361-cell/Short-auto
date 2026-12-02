@@ -21,6 +21,21 @@ AUDIO_FILE = ROOT / "voice.mp3"
 SRT_FILE = ROOT / "captions.srt"
 THUMB_FILE = ROOT / "thumbnail.jpg"
 
+STATE_FILE = ROOT / "provider_state.json"
+
+def load_provider_index():
+    try:
+        state = json.loads(STATE_FILE.read_text(encoding="utf-8"))
+        return max(0, int(state.get("next_index", 0)))
+    except Exception:
+        return 0
+
+def save_provider_index(next_index):
+    STATE_FILE.write_text(
+        json.dumps({"next_index": int(next_index)}, indent=2),
+        encoding="utf-8"
+    )
+
 TOPICS = [
     ("Sejarah teknologi", "Bagaimana mesin jahit mengubah kehidupan manusia"),
     ("Misteri sejarah", "Mekanisme Antikythera, komputer kuno dari Yunani"),
@@ -220,13 +235,18 @@ def generate_video(prompt):
             providers.append((f"BigModel/{model_name}", lambda model_name=model_name: generate_bigmodel(prompt, model_name)))
     if not providers:
         raise RuntimeError("Belum ada API generator aktif. Tambahkan AGNES_API_KEY di GitHub Secrets.")
+
+    start_index = load_provider_index() % len(providers)
+    ordered = providers[start_index:] + providers[:start_index]
     errors = []
-    for name, generator in providers:
+    for offset, (name, generator) in enumerate(ordered):
         try:
-            log(f"Memulai provider: {name}")
+            log(f"Mencoba generator: {name}")
             url = generator()
             download_video(url)
-            log(f"Video berhasil dibuat oleh {name}.")
+            next_index = (start_index + offset + 1) % len(providers)
+            save_provider_index(next_index)
+            log(f"Video berhasil dibuat oleh {name}. Provider berikutnya akan dicoba pada jadwal selanjutnya.")
             return name
         except Exception as exc:
             message = str(exc)

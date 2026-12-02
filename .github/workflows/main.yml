@@ -46,7 +46,7 @@ jobs:
       - name: Generate Shorts batch (no YouTube upload)
         run: python main.py
         env:
-          BATCH_SIZE: ${{ github.event.inputs.batch_size || '5' }}
+          BATCH_SIZE: ${{ github.event_name == 'schedule' && '1' || github.event.inputs.batch_size || '5' }}
           AGNES_API_KEY: ${{ secrets.AGNES_API_KEY }}
           AGNES_VIDEO_MODEL: ${{ vars.AGNES_VIDEO_MODEL }}
           BIGMODEL_API_KEY: ${{ secrets.BIGMODEL_API_KEY }}

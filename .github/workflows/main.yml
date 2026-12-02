@@ -51,7 +51,7 @@ jobs:
             sudo apt-get install -y --no-install-recommends ffmpeg
           fi
       - run: pip install -r requirements.txt
-      - name: Generate Shorts batch (no YouTube upload)
+      - name: Generate Shorts batch
         run: python main.py
         env:
           BATCH_SIZE: ${{ github.event_name == 'schedule' && '1' || github.event.inputs.batch_size || '5' }}

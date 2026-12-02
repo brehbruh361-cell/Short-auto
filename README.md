@@ -12,13 +12,18 @@ Generator batch YouTube Shorts berbahasa Indonesia yang berjalan di GitHub Actio
 
 ## Wajib disiapkan satu kali
 
-### 1. Google / YouTube OAuth
-- Buat project di Google Cloud Console.
-- Aktifkan **YouTube Data API v3**.
-- Konfigurasikan OAuth consent screen dan tambahkan akun Google channel sebagai test user jika aplikasi masih dalam mode Testing.
-- Buat OAuth Client ID.
-- Dapatkan refresh token dengan scope `https://www.googleapis.com/auth/youtube.upload`.
-- Jangan pernah memasukkan password Google atau token ke dalam file repo.
+### 1. Login Google satu kali dari HP/komputer
+Google mewajibkan OAuth Client ID untuk aplikasi yang meminta izin upload. Password Google tidak pernah dimasukkan ke repo.
+
+1. Buka [Google Cloud Console](https://console.cloud.google.com/), buat/pilih project, lalu aktifkan **YouTube Data API v3**.
+2. Atur OAuth consent screen. Jika statusnya Testing, tambahkan akun Google channel sebagai test user.
+3. Buat OAuth Client ID bertipe **Desktop app**, lalu unduh file JSON.
+4. Simpan file hasil unduhan dengan nama `client_secret.json` di folder repo Short-auto (jangan upload/commit file ini ke GitHub).
+5. Di Termux, masuk ke folder repo, install dependensi dengan `pip install -r requirements.txt`, lalu jalankan `python auth_youtube.py`.
+6. Browser akan membuka login Google. Pilih akun channel dan tekan **Izinkan** untuk akses upload YouTube.
+7. Script menampilkan tiga nilai rahasia. Masukkan masing-masing ke **GitHub → Short-auto → Settings → Secrets and variables → Actions** dengan nama yang tercantum di bawah.
+
+Script menyimpan token lokal di `youtube_token.json`. Jangan kirim file JSON, Client Secret, atau Refresh Token ke chat. Hapus file `client_secret.json` dan `youtube_token.json` dari folder bersama setelah Secrets tersimpan.
 
 ### 2. GitHub Actions Secrets
 Buka **Settings → Secrets and variables → Actions → New repository secret**, lalu tambahkan:

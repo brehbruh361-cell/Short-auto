@@ -1,70 +1,343 @@
-import math, random, os, subprocess
+import os
+import re
+import json
+import time
+import base64
+import random
+import asyncio
+import subprocess
+from pathlib import Path
+
+import requests
 from PIL import Image, ImageDraw, ImageFont
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
 from google.oauth2.credentials import Credentials
 
-creds = Credentials(None, refresh_token=os.environ["YT_REFRESH_TOKEN"],
-    token_uri="https://oauth2.googleapis.com/token",
-    client_id=os.environ["YT_CLIENT_ID"],
-    client_secret=os.environ["YT_CLIENT_SECRET"])
-youtube = build("youtube", "v3", credentials=creds)
+ROOT = Path(".")
+VIDEO_FILE = ROOT / "shorts_raw.mp4"
+FINAL_FILE = ROOT / "shorts.mp4"
+AUDIO_FILE = ROOT / "voice.mp3"
+SRT_FILE = ROOT / "captions.srt"
+THUMB_FILE = ROOT / "thumbnail.jpg"
 
-print("AI lagi ngintip video lo...")
-res = youtube.search().list(part="snippet", forMine=True, type="video", maxResults=10, order="date").execute()
-video_ids = [i["id"]["videoId"] for i in res.get("items", [])]
-terame_judul = "Stickman kepleset"
-max_view = 0
-if video_ids:
-    stats = youtube.videos().list(part="snippet,statistics", id=",".join(video_ids)).execute()
-    for v in stats.get("items", []):
-        views = int(v["statistics"].get("viewCount", 0))
-        print(f"Video: {v['snippet']['title']} - {views} views")
-        if views > max_view:
-            max_view = views
-            terame_judul = v["snippet"]["title"]
-print(f"PALING RAME: {terame_judul}")
+TOPICS = [
+    ("Sejarah teknologi", "Bagaimana mesin jahit mengubah kehidupan manusia"),
+    ("Misteri sejarah", "Mekanisme Antikythera, komputer kuno dari Yunani"),
+    ("Sains sehari-hari", "Kenapa pesawat besar bisa tetap terbang"),
+    ("Teknologi", "Bagaimana layar sentuh mengenali jari kita"),
+    ("Sejarah", "Penemuan tak sengaja yang mengubah dunia"),
+    ("Alam", "Bagaimana gurita bisa mengubah warna tubuhnya"),
+    ("Rekayasa", "Bagaimana jembatan gantung menahan beban besar"),
+    ("Antariksa", "Apa yang terjadi jika manusia jatuh ke Jupiter"),
+    ("Tubuh manusia", "Bagaimana otak membentuk sebuah ingatan"),
+    ("Benda sehari-hari", "Cara kerja kulkas dari dalam"),
+]
 
-if "kepleset" in terame_judul.lower() or "jatuh" in terame_judul.lower():
-    tema = ["kepleset kulit pisang", "kepleset di tangga", "kepleset sabun", "kepleset es batu"]
-elif "gelut" in terame_judul.lower() or "pintu" in terame_judul.lower():
-    tema = ["gelut sama pintu", "gelut sama kursi", "gelut sama kipas angin", "gelut sama kulkas"]
-else:
-    tema = ["kepleset kulit pisang", "gelut sama pintu", "dikejar bola raksasa", "parkour gagal total"]
+def log(message):
+    print(f"[SHORTS-AUTO] {message}", flush=True)
 
-judul_baru = f"Stickman {random.choice(tema)} Part {random.randint(2,99)}"
-print(f"IDE BARU: {judul_baru}")
+def extract_json(text):
+    text = text.strip()
+    text = re.sub(r"^\x60\x60\x60(?:json)?", "", text, flags=re.I).strip()
+    text = re.sub(r"\x60\x60\x60$", "", text).strip()
+    start, end = text.find("{"), text.rfind("}")
+    if start >= 0 and end > start:
+        return json.loads(text[start:end + 1])
+    raise ValueError("AI tidak mengembalikan JSON yang valid")
 
-W, H = 1080, 1920
-FPS, DURASI = 30, 15
-os.makedirs("frames", exist_ok=True)
-for i in range(FPS*DURASI):
-    img = Image.new("RGB", (W,H), "white")
-    d = ImageDraw.Draw(img)
-    t = i / FPS
-    d.line([(0,1500),(W,1500)], fill="black", width=5)
-    x = 200 + i*4
-    if x > W: x = W-200
-    y = 1300 if t>=6 else 1100 + math.sin(t*8)*20
-    cx, cy = x, y
-    d.ellipse([cx-40, cy-120, cx+40, cy-40], outline="black", width=6)
-    d.line([(cx, cy-40),(cx, cy+80)], fill="black", width=6)
-    d.line([(cx, cy),(cx-60, cy+60)], fill="black", width=6)
-    d.line([(cx, cy),(cx+60, cy+60)], fill="black", width=6)
-    d.line([(cx, cy+80),(cx-50, cy+180)], fill="black", width=6)
-    d.line([(cx, cy+80),(cx+50, cy+180)], fill="black", width=6)
-    if t < 6:
-        d.ellipse([600,1450,700,1500], fill="yellow", outline="black")
-    try: font = ImageFont.truetype("DejaVuSans-Bold.ttf", 45)
-    except: font = ImageFont.load_default()
-    d.text((50,100), judul_baru, fill="black", font=font)
-    img.save(f"frames/f{i:04d}.png")
+def make_content():
+    topic_type, topic = random.choice(TOPICS)
+    api_key = os.getenv("AGNES_API_KEY")
+    if not api_key:
+        log("AGNES_API_KEY belum dipasang; memakai ide cadangan.")
+        return {
+            "title": topic[:85],
+            "description": f"Fakta menarik tentang {topic.lower()}. #shorts #edukasi",
+            "narration": f"Pernah kepikiran {topic.lower()}? Di balik hal ini ada proses yang luar biasa. Dalam video ini kita melihat penjelasan singkatnya. Ikuti sampai akhir untuk memahami cara kerjanya.",
+            "video_prompt": f"Create a vertical 9:16 cinematic educational documentary video about {topic}. Show clear realistic visual demonstrations, several connected shots, smooth camera movement, accurate physical details, dramatic but natural lighting. No text, no subtitles, no logos, no watermark.",
+        }
 
-subprocess.run(["ffmpeg","-y","-framerate","30","-i","frames/f%04d.png","-c:v","libx264","-pix_fmt","yuv420p","shorts.mp4"], check=True)
+    log("Membuat ide, naskah, judul, dan prompt dengan Agnes AI...")
+    response = requests.post(
+        "https://apihub.agnes-ai.com/v1/chat/completions",
+        headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+        json={
+            "model": "agnes-2.5-flash",
+            "messages": [
+                {"role": "system", "content": "You are a professional YouTube Shorts educational producer. Return ONLY valid JSON with keys title, description, narration, video_prompt. Indonesian language. Title max 85 characters. Narration 35-55 Indonesian words, engaging hook first, factual and easy to understand. video_prompt must be detailed English prompt for a vertical 9:16 cinematic educational video, visually coherent, no text, no subtitles, no logos, no watermark. Pick a fresh topic from science, history, technology, engineering, nature, mysteries or everyday objects. Avoid repeating obvious topics."},
+                {"role": "user", "content": f"Create one original short video idea in category {topic_type}; inspiration topic: {topic}. Make it visually interesting and explain one clear thing."}
+            ],
+            "temperature": 0.9,
+            "max_tokens": 700
+        },
+        timeout=90
+    )
+    response.raise_for_status()
+    content = response.json()["choices"][0]["message"]["content"]
+    data = extract_json(content)
+    for field in ("title", "description", "narration", "video_prompt"):
+        if not data.get(field):
+            raise ValueError(f"Field AI kosong: {field}")
+    data["title"] = str(data["title"])[:95]
+    data["description"] = str(data["description"])[:4500]
+    data["narration"] = str(data["narration"])
+    data["video_prompt"] = str(data["video_prompt"])
+    return data
 
-req = youtube.videos().insert(part="snippet,status",
-    body={"snippet":{"title": judul_baru+" #shorts #stickman #funny","description": f"Terinspirasi dari video rame: {terame_judul}","categoryId":"23"},
-    "status":{"privacyStatus":"public","madeForKids":False}},
-    media_body=MediaFileUpload("shorts.mp4"))
-print(req.execute())
-print("BERES!")
+def poll_agnes(video_id, api_key):
+    url = "https://apihub.agnes-ai.com/agnesapi"
+    for _ in range(120):
+        time.sleep(15)
+        response = requests.get(url, headers={"Authorization": f"Bearer {api_key}"},
+                                params={"video_id": video_id, "model_name": "agnes-video-v2.0"},
+                                timeout=60)
+        response.raise_for_status()
+        data = response.json()
+        status = str(data.get("status", "")).lower()
+        log(f"Agnes status: {status or 'menunggu'}")
+        if status in ("completed", "succeeded", "success", "done"):
+            output = data.get("url") or data.get("video_url") or data.get("output", {}).get("url")
+            if not output:
+                output = data.get("remixed_from_video_id")
+            if not output:
+                raise RuntimeError(f"Agnes selesai tetapi URL video tidak ditemukan: {data}")
+            return output
+        if status in ("failed", "error", "cancelled", "canceled"):
+            raise RuntimeError(f"Agnes gagal: {data.get('error')}")
+    raise TimeoutError("Agnes melewati batas waktu tunggu 30 menit")
+
+def generate_agnes(prompt):
+    key = os.getenv("AGNES_API_KEY")
+    if not key:
+        raise RuntimeError("AGNES_API_KEY belum dipasang")
+    log("Mencoba generator video Agnes AI (jalur gratis jika akun memenuhi syarat)...")
+    response = requests.post(
+        "https://apihub.agnes-ai.com/v1/videos",
+        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+        json={
+            "model": "agnes-video-v2.0",
+            "prompt": prompt,
+            "width": 768,
+            "height": 1365,
+            "num_frames": 241,
+            "frame_rate": 24
+        },
+        timeout=120
+    )
+    response.raise_for_status()
+    data = response.json()
+    video_id = data.get("video_id") or data.get("id")
+    if not video_id:
+        raise RuntimeError(f"Respons Agnes tidak berisi video_id: {data}")
+    return poll_agnes(video_id, key)
+
+def make_first_frame(prompt):
+    image = Image.new("RGB", (720, 1280), (12, 18, 35))
+    draw = ImageDraw.Draw(image)
+    try:
+        font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 42)
+    except Exception:
+        font = ImageFont.load_default()
+    words = re.sub(r"[^A-Za-z0-9 ]", "", prompt[:100]).split()
+    lines, line = [], ""
+    for word in words:
+        if len(line + " " + word) > 24:
+            lines.append(line)
+            line = word
+        else:
+            line = (line + " " + word).strip()
+    if line:
+        lines.append(line)
+    y = 430
+    for line in lines[:5]:
+        draw.text((50, y), line, fill="white", font=font)
+        y += 62
+    path = ROOT / "first_frame.png"
+    image.save(path)
+    return "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode("ascii")
+
+def generate_bigmodel(prompt):
+    key = os.getenv("BIGMODEL_API_KEY")
+    max_cost = float(os.getenv("BIGMODEL_MAX_COST_USD", "0") or "0")
+    if not key or max_cost <= 0:
+        raise RuntimeError("BigModel belum diaktifkan: perlu BIGMODEL_API_KEY dan BIGMODEL_MAX_COST_USD di atas 0")
+    log("Mengecek estimasi biaya BigModel sebelum membuat video...")
+    headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+    body = {
+        "model": os.getenv("BIGMODEL_VIDEO_MODEL", "seedance-2.0-fast"),
+        "prompt": prompt,
+        "image": make_first_frame(prompt),
+        "seconds": 8,
+        "resolution": "480p",
+        "aspect_ratio": "9:16"
+    }
+    quote_response = requests.post("https://bigmodel.io/v1/videos", headers=headers,
+                                   json={**body, "dry_run": True}, timeout=120)
+    quote_response.raise_for_status()
+    quote = quote_response.json()
+    estimate = float(quote.get("estimated_cost_usd", 999999))
+    log(f"Estimasi BigModel: USD {estimate:.4f}; batas yang diizinkan: USD {max_cost:.4f}")
+    if estimate > max_cost:
+        raise RuntimeError("Estimasi BigModel melebihi BIGMODEL_MAX_COST_USD; dilewati agar tidak membebani saldo.")
+    task_response = requests.post(
+        "https://bigmodel.io/v1/videos",
+        headers={**headers, "Idempotency-Key": f"shorts-{int(time.time())}"},
+        json=body, timeout=120
+    )
+    task_response.raise_for_status()
+    task = task_response.json()
+    task_id = task.get("id")
+    if not task_id:
+        raise RuntimeError(f"BigModel tidak mengembalikan ID task: {task}")
+    for _ in range(180):
+        status_response = requests.get(f"https://bigmodel.io/v1/videos/{task_id}",
+                                       headers=headers, timeout=60)
+        status_response.raise_for_status()
+        task = status_response.json()
+        status = str(task.get("status", "")).lower()
+        log(f"BigModel status: {status}")
+        if status == "succeeded":
+            url = task.get("output", {}).get("url")
+            if not url:
+                raise RuntimeError("BigModel selesai tetapi URL output kosong")
+            return url
+        if status in ("failed", "canceled", "cancelled"):
+            raise RuntimeError(f"BigModel gagal: {task.get('error')}")
+        time.sleep(10)
+    raise TimeoutError("BigModel melewati batas waktu tunggu 30 menit")
+
+def download_video(url):
+    response = requests.get(url, timeout=180, stream=True)
+    response.raise_for_status()
+    with open(VIDEO_FILE, "wb") as output:
+        for chunk in response.iter_content(1024 * 1024):
+            if chunk:
+                output.write(chunk)
+    if VIDEO_FILE.stat().st_size < 10000:
+        raise RuntimeError("File video hasil generator terlalu kecil atau tidak valid")
+
+def generate_video(prompt):
+    providers = []
+    if os.getenv("AGNES_API_KEY"):
+        providers.append(("Agnes AI", lambda: generate_agnes(prompt)))
+    if os.getenv("BIGMODEL_API_KEY") and float(os.getenv("BIGMODEL_MAX_COST_USD", "0") or "0") > 0:
+        providers.append(("BigModel", lambda: generate_bigmodel(prompt)))
+    if not providers:
+        raise RuntimeError("Belum ada API generator aktif. Tambahkan AGNES_API_KEY di GitHub Secrets.")
+    errors = []
+    for name, generator in providers:
+        try:
+            log(f"Memulai provider: {name}")
+            url = generator()
+            download_video(url)
+            log(f"Video berhasil dibuat oleh {name}.")
+            return name
+        except Exception as exc:
+            message = str(exc)
+            log(f"{name} gagal/dilewati: {message[:500]}")
+            errors.append(f"{name}: {message[:300]}")
+    raise RuntimeError("Semua generator gagal. " + " | ".join(errors))
+
+def make_voice_and_subtitles(narration):
+    try:
+        import edge_tts
+        voice = os.getenv("TTS_VOICE", "id-ID-ArdiNeural")
+        async def create_voice():
+            communicate = edge_tts.Communicate(narration, voice, rate="+4%")
+            await communicate.save(str(AUDIO_FILE))
+        asyncio.run(create_voice())
+        sentences = re.split(r"(?<=[.!?])\s+", narration.strip())
+        sentences = [s for s in sentences if s]
+        duration = 10.0
+        try:
+            probe = subprocess.check_output([
+                "ffprobe", "-v", "error", "-show_entries", "format=duration",
+                "-of", "default=noprint_wrappers=1:nokey=1", str(VIDEO_FILE)
+            ], text=True)
+            duration = max(1.0, float(probe.strip()))
+        except Exception:
+            pass
+        block = duration / max(1, len(sentences))
+        def stamp(value):
+            ms = int(value * 1000)
+            h, ms = divmod(ms, 3600000)
+            m, ms = divmod(ms, 60000)
+            s, ms = divmod(ms, 1000)
+            return f"{h:02}:{m:02}:{s:02},{ms:03}"
+        with open(SRT_FILE, "w", encoding="utf-8") as f:
+            for i, sentence in enumerate(sentences):
+                f.write(f"{i+1}\n{stamp(i*block)} --> {stamp(min(duration, (i+1)*block))}\n{sentence}\n\n")
+        return True
+    except Exception as exc:
+        log(f"TTS/subtitle dilewati karena error: {exc}")
+        return False
+
+def assemble_video(has_voice):
+    filters = "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920"
+    if SRT_FILE.exists():
+        filters += ",subtitles=captions.srt:force_style='FontName=DejaVu Sans,FontSize=18,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=120'"
+    command = ["ffmpeg", "-y", "-i", str(VIDEO_FILE)]
+    if has_voice and AUDIO_FILE.exists():
+        command += ["-i", str(AUDIO_FILE), "-map", "0:v:0", "-map", "1:a:0", "-shortest"]
+    else:
+        command += ["-map", "0:v:0", "-an"]
+    command += ["-vf", filters, "-c:v", "libx264", "-preset", "veryfast",
+                "-crf", "22", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(FINAL_FILE)]
+    subprocess.run(command, check=True)
+    subprocess.run(["ffmpeg", "-y", "-ss", "1", "-i", str(FINAL_FILE),
+                    "-frames:v", "1", "-q:v", "2", str(THUMB_FILE)], check=True)
+
+def upload_to_youtube(content, provider):
+    creds = Credentials(
+        None,
+        refresh_token=os.environ["YT_REFRESH_TOKEN"],
+        token_uri="https://oauth2.googleapis.com/token",
+        client_id=os.environ["YT_CLIENT_ID"],
+        client_secret=os.environ["YT_CLIENT_SECRET"]
+    )
+    youtube = build("youtube", "v3", credentials=creds)
+    title = content["title"][:90]
+    description = (content["description"] + f"\n\nVisual dibuat dengan {provider}. #shorts")[:4900]
+    request = youtube.videos().insert(
+        part="snippet,status",
+        body={
+            "snippet": {"title": title, "description": description,
+                        "categoryId": "27", "tags": ["shorts", "edukasi", "fakta", "sains"]},
+            "status": {"privacyStatus": os.getenv("YOUTUBE_PRIVACY", "public"),
+                       "madeForKids": False}
+        },
+        media_body=MediaFileUpload(str(FINAL_FILE), mimetype="video/mp4", resumable=True)
+    )
+    result = request.execute()
+    video_id = result["id"]
+    log(f"Upload berhasil: https://youtube.com/shorts/{video_id}")
+    try:
+        youtube.thumbnails().set(
+            videoId=video_id,
+            media_body=MediaFileUpload(str(THUMB_FILE), mimetype="image/jpeg")
+        ).execute()
+        log("Thumbnail berhasil dipasang.")
+    except Exception as exc:
+        log(f"Thumbnail tidak dipasang (opsional): {exc}")
+    return video_id
+
+def main():
+    required = ("YT_CLIENT_ID", "YT_CLIENT_SECRET", "YT_REFRESH_TOKEN")
+    missing = [name for name in required if not os.getenv(name)]
+    if missing:
+        raise RuntimeError("GitHub Secrets YouTube belum lengkap: " + ", ".join(missing))
+    content = make_content()
+    log("IDE: " + content["title"])
+    provider = generate_video(content["video_prompt"])
+    has_voice = False
+    try:
+        has_voice = make_voice_and_subtitles(content["narration"])
+    except Exception as exc:
+        log(f"Audio/subtitle gagal: {exc}")
+    assemble_video(has_voice)
+    upload_to_youtube(content, provider)
+    log("SELESAI: video dibuat dan diproses otomatis.")
+
+if __name__ == "__main__":
+    main()

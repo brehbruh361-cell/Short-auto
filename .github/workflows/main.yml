@@ -1,10 +1,14 @@
 name: Shorts Auto
 on:
-  push:
-    branches: [main]
   schedule:
     - cron: '0 0 * * *'
   workflow_dispatch:
+    inputs:
+      batch_size:
+        description: "Jumlah Shorts dalam satu batch (1-5)"
+        required: true
+        type: number
+        default: 5
 permissions:
   contents: write
   actions: read
@@ -21,17 +25,11 @@ jobs:
         with:
           python-version: '3.11'
           cache: 'pip'
-      - name: Check required secrets before installing
+      - name: Check video generator secrets before installing
         env:
-          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
-          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
-          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
           AGNES_API_KEY: ${{ secrets.AGNES_API_KEY }}
           BIGMODEL_API_KEY: ${{ secrets.BIGMODEL_API_KEY }}
         run: |
-          for name in YT_CLIENT_ID YT_CLIENT_SECRET YT_REFRESH_TOKEN; do
-            if [ -z "${!name}" ]; then echo "::error::$name belum dipasang di GitHub Secrets"; exit 1; fi
-          done
           if [ -z "$AGNES_API_KEY" ] && [ -z "$BIGMODEL_API_KEY" ]; then
             echo "::error::Tambahkan AGNES_API_KEY atau BIGMODEL_API_KEY di GitHub Secrets"
             exit 1
@@ -45,12 +43,10 @@ jobs:
             sudo apt-get install -y --no-install-recommends ffmpeg
           fi
       - run: pip install -r requirements.txt
-      - name: Generate and upload Short
+      - name: Generate Shorts batch (no YouTube upload)
         run: python main.py
         env:
-          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
-          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
-          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          BATCH_SIZE: ${{ github.event.inputs.batch_size || '5' }}
           AGNES_API_KEY: ${{ secrets.AGNES_API_KEY }}
           AGNES_VIDEO_MODEL: ${{ vars.AGNES_VIDEO_MODEL }}
           BIGMODEL_API_KEY: ${{ secrets.BIGMODEL_API_KEY }}
@@ -58,7 +54,15 @@ jobs:
           BIGMODEL_VIDEO_MODEL: ${{ vars.BIGMODEL_VIDEO_MODEL }}
           BIGMODEL_VIDEO_MODELS: ${{ vars.BIGMODEL_VIDEO_MODELS }}
           TTS_VOICE: id-ID-ArdiNeural
-          YOUTUBE_PRIVACY: public
+          YOUTUBE_PRIVACY: private
+
+      - name: Upload batch ZIP for download
+        uses: actions/upload-artifact@v4
+        with:
+          name: Shorts-Batch-${{ github.run_number }}
+          path: batch_output/Shorts_Batch_*.zip
+          if-no-files-found: error
+          retention-days: 3
 
       - name: Save generator rotation state
         if: success()

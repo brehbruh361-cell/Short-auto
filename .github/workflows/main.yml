@@ -72,13 +72,15 @@ jobs:
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
 
-      - name: Save YouTube upload history
-        if: success()
+      - name: Save YouTube upload history (including partial uploads)
+        if: always()
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add youtube_uploaded.json
-          git diff --cached --quiet || (git commit -m "Save YouTube upload history" && git push)
+          if [ -f youtube_uploaded.json ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add youtube_uploaded.json
+            git diff --cached --quiet || (git commit -m "Save YouTube upload history" && git push)
+          fi
 
       - name: Upload batch ZIP for download
         uses: actions/upload-artifact@v4

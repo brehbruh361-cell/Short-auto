@@ -25,14 +25,21 @@ jobs:
         with:
           python-version: '3.11'
           cache: 'pip'
-      - name: Check video generator secrets before installing
+      - name: Check required secrets before spending generator credits
         env:
           AGNES_API_KEY: ${{ secrets.AGNES_API_KEY }}
           BIGMODEL_API_KEY: ${{ secrets.BIGMODEL_API_KEY }}
           REPLICATE_API_TOKEN: ${{ secrets.REPLICATE_API_TOKEN }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
         run: |
           if [ -z "$AGNES_API_KEY" ] && [ -z "$BIGMODEL_API_KEY" ] && [ -z "$REPLICATE_API_TOKEN" ]; then
-            echo "::error::Tambahkan AGNES_API_KEY atau BIGMODEL_API_KEY di GitHub Secrets"
+            echo "::error::Tambahkan minimal satu generator video API key di GitHub Secrets"
+            exit 1
+          fi
+          if [ -z "$YOUTUBE_CLIENT_ID" ] || [ -z "$YOUTUBE_CLIENT_SECRET" ] || [ -z "$YOUTUBE_REFRESH_TOKEN" ]; then
+            echo "::error::Tambahkan YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET, dan YOUTUBE_REFRESH_TOKEN. Workflow dihentikan sebelum memakai kredit generator."
             exit 1
           fi
       - name: Ensure FFmpeg is available
@@ -56,7 +63,22 @@ jobs:
           BIGMODEL_VIDEO_MODEL: ${{ vars.BIGMODEL_VIDEO_MODEL }}
           BIGMODEL_VIDEO_MODELS: ${{ vars.BIGMODEL_VIDEO_MODELS }}
           TTS_VOICE: id-ID-ArdiNeural
-          YOUTUBE_PRIVACY: private
+          YOUTUBE_PRIVACY: public
+
+      - name: Publish Shorts to YouTube (PUBLIC)
+        run: python upload_youtube.py
+        env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+
+      - name: Save YouTube upload history
+        if: success()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add youtube_uploaded.json
+          git diff --cached --quiet || (git commit -m "Save YouTube upload history" && git push)
 
       - name: Upload batch ZIP for download
         uses: actions/upload-artifact@v4

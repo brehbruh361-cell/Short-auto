@@ -29,8 +29,9 @@ jobs:
         env:
           AGNES_API_KEY: ${{ secrets.AGNES_API_KEY }}
           BIGMODEL_API_KEY: ${{ secrets.BIGMODEL_API_KEY }}
+          REPLICATE_API_TOKEN: ${{ secrets.REPLICATE_API_TOKEN }}
         run: |
-          if [ -z "$AGNES_API_KEY" ] && [ -z "$BIGMODEL_API_KEY" ]; then
+          if [ -z "$AGNES_API_KEY" ] && [ -z "$BIGMODEL_API_KEY" ] && [ -z "$REPLICATE_API_TOKEN" ]; then
             echo "::error::Tambahkan AGNES_API_KEY atau BIGMODEL_API_KEY di GitHub Secrets"
             exit 1
           fi
@@ -50,6 +51,7 @@ jobs:
           AGNES_API_KEY: ${{ secrets.AGNES_API_KEY }}
           AGNES_VIDEO_MODEL: ${{ vars.AGNES_VIDEO_MODEL }}
           BIGMODEL_API_KEY: ${{ secrets.BIGMODEL_API_KEY }}
+          REPLICATE_API_TOKEN: ${{ secrets.REPLICATE_API_TOKEN }}
           BIGMODEL_MAX_COST_USD: ${{ secrets.BIGMODEL_MAX_COST_USD }}
           BIGMODEL_VIDEO_MODEL: ${{ vars.BIGMODEL_VIDEO_MODEL }}
           BIGMODEL_VIDEO_MODELS: ${{ vars.BIGMODEL_VIDEO_MODELS }}

@@ -48,51 +48,47 @@ def extract_json(text):
 
 def make_content():
     topic_type, topic = random.choice(TOPICS)
+    fallback = {
+        "title": topic[:85],
+        "description": f"Fakta menarik tentang {topic.lower()}. #shorts #edukasi",
+        "narration": f"Pernah kepikiran {topic.lower()}? Ini penjelasan singkat yang mungkin belum kamu tahu. Yuk lihat bagaimana hal ini bekerja dan kenapa bisa terjadi.",
+        "video_prompt": f"Create a vertical 9:16 cinematic educational documentary video about {topic}. Show realistic visual demonstrations, connected shots, smooth camera movement, accurate physical details, dramatic natural lighting. No text, no subtitles, no logos, no watermark.",
+    }
     api_key = os.getenv("AGNES_API_KEY")
     if not api_key:
         log("AGNES_API_KEY belum dipasang; memakai ide cadangan.")
-        return {
-            "title": topic[:85],
-            "description": f"Fakta menarik tentang {topic.lower()}. #shorts #edukasi",
-            "narration": f"Pernah kepikiran {topic.lower()}? Di balik hal ini ada proses yang luar biasa. Dalam video ini kita melihat penjelasan singkatnya. Ikuti sampai akhir untuk memahami cara kerjanya.",
-            "video_prompt": f"Create a vertical 9:16 cinematic educational documentary video about {topic}. Show clear realistic visual demonstrations, several connected shots, smooth camera movement, accurate physical details, dramatic but natural lighting. No text, no subtitles, no logos, no watermark.",
-        }
+        return fallback
 
     log("Membuat ide, naskah, judul, dan prompt dengan Agnes AI...")
     try:
         response = requests.post(
-        "https://apihub.agnes-ai.com/v1/chat/completions",
-        headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-        json={
-            "model": "agnes-2.5-flash",
-            "messages": [
-                {"role": "system", "content": "You are a professional YouTube Shorts educational producer. Return ONLY valid JSON with keys title, description, narration, video_prompt. Indonesian language. Title max 85 characters. Narration 20-30 Indonesian words, engaging hook first, factual and easy to understand. video_prompt must be detailed English prompt for a vertical 9:16 cinematic educational video, visually coherent, no text, no subtitles, no logos, no watermark. Pick a fresh topic from science, history, technology, engineering, nature, mysteries or everyday objects. Avoid repeating obvious topics."},
-                {"role": "user", "content": f"Create one original short video idea in category {topic_type}; inspiration topic: {topic}. Make it visually interesting and explain one clear thing."}
-            ],
-            "temperature": 0.9,
-            "max_tokens": 700
-        },
-        timeout=90
-    )
-    response.raise_for_status()
-    content = response.json()["choices"][0]["message"]["content"]
-    data = extract_json(content)
-    for field in ("title", "description", "narration", "video_prompt"):
-        if not data.get(field):
-            raise ValueError(f"Field AI kosong: {field}")
-    data["title"] = str(data["title"])[:95]
-    data["description"] = str(data["description"])[:4500]
-    data["narration"] = str(data["narration"])
+            "https://apihub.agnes-ai.com/v1/chat/completions",
+            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+            json={
+                "model": "agnes-2.5-flash",
+                "messages": [
+                    {"role": "system", "content": "You are a professional YouTube Shorts educational producer. Return ONLY valid JSON with keys title, description, narration, video_prompt. Indonesian language. Title max 85 characters. Narration 20-30 Indonesian words, engaging hook first, factual and easy to understand. video_prompt must be detailed English prompt for a vertical 9:16 cinematic educational video, visually coherent, no text, no subtitles, no logos, no watermark. Pick a fresh topic from science, history, technology, engineering, nature, mysteries or everyday objects. Avoid repeating obvious topics."},
+                    {"role": "user", "content": f"Create one original short video idea in category {topic_type}; inspiration topic: {topic}. Make it visually interesting and explain one clear thing."}
+                ],
+                "temperature": 0.9,
+                "max_tokens": 700
+            },
+            timeout=90
+        )
+        response.raise_for_status()
+        content = response.json()["choices"][0]["message"]["content"]
+        data = extract_json(content)
+        for field in ("title", "description", "narration", "video_prompt"):
+            if not data.get(field):
+                raise ValueError(f"Field AI kosong: {field}")
+        data["title"] = str(data["title"])[:95]
+        data["description"] = str(data["description"])[:4500]
+        data["narration"] = str(data["narration"])
         data["video_prompt"] = str(data["video_prompt"])
         return data
     except Exception as exc:
         log(f"Agnes text gagal; lanjut memakai ide cadangan: {exc}")
-        return {
-            "title": topic[:85],
-            "description": f"Fakta menarik tentang {topic.lower()}. #shorts #edukasi",
-            "narration": f"Pernah kepikiran {topic.lower()}? Ini penjelasan singkat yang mungkin belum kamu tahu. Yuk lihat bagaimana hal ini bekerja dan kenapa bisa terjadi.",
-            "video_prompt": f"Create a vertical 9:16 cinematic educational documentary video about {topic}. Show realistic visual demonstrations, connected shots, smooth camera movement, accurate physical details, dramatic natural lighting. No text, no subtitles, no logos, no watermark.",
-        }
+        return fallback
 
 def poll_agnes(video_id, api_key):
     url = "https://apihub.agnes-ai.com/agnesapi"

@@ -157,6 +157,52 @@ def generate_agnes(prompt):
         raise RuntimeError(f"Respons Agnes tidak berisi video_id: {data}")
     return poll_agnes(video_id, key, model)
 
+def generate_replicate(prompt):
+    token = os.getenv("REPLICATE_API_TOKEN")
+    if not token:
+        raise RuntimeError("REPLICATE_API_TOKEN belum dipasang")
+    log("Mencoba Replicate minimax/video-01 (jatah free trial jika masih tersedia)...")
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Content-Type": "application/json",
+        "Prefer": "wait=60"
+    }
+    response = requests.post(
+        "https://api.replicate.com/v1/models/minimax/video-01/predictions",
+        headers=headers,
+        json={"input": {"prompt": prompt}},
+        timeout=120
+    )
+    if not response.ok:
+        raise RuntimeError(f"Replicate HTTP {response.status_code}: {response.text[:900]}")
+    task = response.json()
+    task_id = task.get("id")
+    if not task_id:
+        raise RuntimeError(f"Replicate tidak mengembalikan prediction ID: {task}")
+    for _ in range(180):
+        status = str(task.get("status", "")).lower()
+        if status == "succeeded":
+            output = task.get("output")
+            if isinstance(output, list):
+                output = next((item for item in output if isinstance(item, str) and item.startswith("http")), None)
+            elif isinstance(output, dict):
+                output = output.get("url") or output.get("video")
+            if not isinstance(output, str) or not output.startswith("http"):
+                raise RuntimeError(f"Replicate selesai tetapi URL output tidak ditemukan: {output}")
+            return output
+        if status in ("failed", "canceled"):
+            raise RuntimeError(f"Replicate gagal: {task.get('error')}")
+        time.sleep(10)
+        poll = requests.get(
+            f"https://api.replicate.com/v1/predictions/{task_id}",
+            headers={"Authorization": f"Bearer {token}"},
+            timeout=60
+        )
+        poll.raise_for_status()
+        task = poll.json()
+    raise TimeoutError("Replicate belum selesai setelah 30 menit")
+
+
 def make_first_frame(prompt):
     image = Image.new("RGB", (720, 1280), (12, 18, 35))
     draw = ImageDraw.Draw(image)

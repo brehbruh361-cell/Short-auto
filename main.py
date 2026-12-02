@@ -59,7 +59,8 @@ def make_content():
         }
 
     log("Membuat ide, naskah, judul, dan prompt dengan Agnes AI...")
-    response = requests.post(
+    try:
+        response = requests.post(
         "https://apihub.agnes-ai.com/v1/chat/completions",
         headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
         json={
@@ -82,8 +83,16 @@ def make_content():
     data["title"] = str(data["title"])[:95]
     data["description"] = str(data["description"])[:4500]
     data["narration"] = str(data["narration"])
-    data["video_prompt"] = str(data["video_prompt"])
-    return data
+        data["video_prompt"] = str(data["video_prompt"])
+        return data
+    except Exception as exc:
+        log(f"Agnes text gagal; lanjut memakai ide cadangan: {exc}")
+        return {
+            "title": topic[:85],
+            "description": f"Fakta menarik tentang {topic.lower()}. #shorts #edukasi",
+            "narration": f"Pernah kepikiran {topic.lower()}? Ini penjelasan singkat yang mungkin belum kamu tahu. Yuk lihat bagaimana hal ini bekerja dan kenapa bisa terjadi.",
+            "video_prompt": f"Create a vertical 9:16 cinematic educational documentary video about {topic}. Show realistic visual demonstrations, connected shots, smooth camera movement, accurate physical details, dramatic natural lighting. No text, no subtitles, no logos, no watermark.",
+        }
 
 def poll_agnes(video_id, api_key):
     url = "https://apihub.agnes-ai.com/agnesapi"

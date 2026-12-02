@@ -16,7 +16,7 @@ Generator batch YouTube Shorts berbahasa Indonesia yang berjalan di GitHub Actio
 Google mewajibkan OAuth Client ID untuk aplikasi yang meminta izin upload. Password Google tidak pernah dimasukkan ke repo.
 
 1. Buka [Google Cloud Console](https://console.cloud.google.com/), buat/pilih project, lalu aktifkan **YouTube Data API v3**.
-2. Atur OAuth consent screen. Jika statusnya Testing, tambahkan akun Google channel sebagai test user.
+2. Saat konfigurasi audiens aplikasi, pilih **Personal** jika opsi itu tersedia dan project ini hanya untuk akun Google milikmu. Mode Personal tidak terkena masa kedaluwarsa token uji 7 hari. Jika harus memakai External + Testing, tambahkan akun channel sebagai test user; otorisasi test akan kedaluwarsa setelah 7 hari.
 3. Buat OAuth Client ID bertipe **Desktop app**, lalu unduh file JSON.
 4. Simpan file hasil unduhan dengan nama `client_secret.json` di folder repo Short-auto (jangan upload/commit file ini ke GitHub).
 5. Di Termux, masuk ke folder repo, install dependensi dengan `pip install -r requirements.txt`, lalu jalankan `python auth_youtube.py`.

@@ -148,7 +148,7 @@ def generate_agnes(prompt):
         timeout=120
     )
     if not response.ok:
-        raise RuntimeError(f"Agnes HTTP {response.status}: {response.text[:1200]}")
+        raise RuntimeError(f"Agnes HTTP {response.status_code}: {response.text[:1200]}")
     data = response.json()
     video_id = data.get("video_id") or data.get("id") or data.get("task_id")
     if not video_id:

@@ -6,6 +6,9 @@ import base64
 import random
 import asyncio
 import subprocess
+import shutil
+import zipfile
+from datetime import datetime
 from pathlib import Path
 
 import requests
@@ -61,8 +64,10 @@ def extract_json(text):
         return json.loads(text[start:end + 1])
     raise ValueError("AI tidak mengembalikan JSON yang valid")
 
-def make_content():
-    topic_type, topic = random.choice(TOPICS)
+def make_content(excluded_topics=None):
+    excluded_topics = excluded_topics or set()
+    choices = [item for item in TOPICS if item[1] not in excluded_topics] or TOPICS
+    topic_type, topic = random.choice(choices)
     fallback = {
         "title": topic[:85],
         "description": f"Fakta menarik tentang {topic.lower()}. #shorts #edukasi",
@@ -393,24 +398,93 @@ def upload_to_youtube(content, provider):
         log(f"Thumbnail tidak dipasang (opsional): {exc}")
     return video_id
 
+def safe_filename(value):
+    value = re.sub(r"[^A-Za-z0-9À-ÿ_-]+", "_", str(value)).strip("_")
+    return (value[:70] or "short")
+
+
 def main():
-    required = ("YT_CLIENT_ID", "YT_CLIENT_SECRET", "YT_REFRESH_TOKEN")
-    missing = [name for name in required if not os.getenv(name)]
-    if missing:
-        raise RuntimeError("GitHub Secrets YouTube belum lengkap: " + ", ".join(missing))
     if not os.getenv("AGNES_API_KEY") and not os.getenv("BIGMODEL_API_KEY"):
         raise RuntimeError("Belum ada generator video aktif. Tambahkan AGNES_API_KEY atau BIGMODEL_API_KEY di GitHub Secrets.")
-    content = make_content()
-    log("IDE: " + content["title"])
-    provider = generate_video(content["video_prompt"])
-    has_voice = False
+
     try:
-        has_voice = make_voice_and_subtitles(content["narration"])
-    except Exception as exc:
-        log(f"Audio/subtitle gagal: {exc}")
-    assemble_video(has_voice)
-    upload_to_youtube(content, provider)
-    log("SELESAI: video dibuat dan diproses otomatis.")
+        batch_size = int(os.getenv("BATCH_SIZE", "5"))
+    except ValueError:
+        batch_size = 5
+    batch_size = max(1, min(5, batch_size))
+
+    stamp = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
+    batch_dir = ROOT / "batch_output" / f"shorts_{stamp}"
+    batch_dir.mkdir(parents=True, exist_ok=True)
+    used_topics = set()
+    completed = []
+    failed = []
+
+    log(f"MODE BATCH: target {batch_size} video. Upload YouTube otomatis DIMATIKAN.")
+    for index in range(1, batch_size + 1):
+        log(f"========== VIDEO {index}/{batch_size} ==========")
+        for path in (VIDEO_FILE, FINAL_FILE, AUDIO_FILE, SRT_FILE, THUMB_FILE):
+            try:
+                path.unlink(missing_ok=True)
+            except Exception:
+                pass
+        try:
+            content = make_content(used_topics)
+            used_topics.add(content.get("title", ""))
+            log("IDE: " + content["title"])
+            provider = generate_video(content["video_prompt"])
+            has_voice = False
+            try:
+                has_voice = make_voice_and_subtitles(content["narration"])
+            except Exception as exc:
+                log(f"Audio/subtitle gagal: {exc}")
+            assemble_video(has_voice)
+
+            stem = f"{index:02d}_{safe_filename(content['title'])}"
+            video_path = batch_dir / f"{stem}.mp4"
+            shutil.copy2(FINAL_FILE, video_path)
+            if SRT_FILE.exists():
+                shutil.copy2(SRT_FILE, batch_dir / f"{stem}.srt")
+            if THUMB_FILE.exists():
+                shutil.copy2(THUMB_FILE, batch_dir / f"{stem}_thumbnail.jpg")
+            metadata = {
+                "title": content["title"],
+                "description": content["description"],
+                "narration": content["narration"],
+                "video_provider": provider,
+                "video_file": video_path.name,
+                "format": "MP4 9:16",
+                "youtube_upload": "manual_by_user"
+            }
+            (batch_dir / f"{stem}.json").write_text(
+                json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+            completed.append(video_path.name)
+            log(f"VIDEO {index} BERHASIL: {video_path}")
+        except Exception as exc:
+            failed.append({"index": index, "error": str(exc)[:500]})
+            log(f"VIDEO {index} GAGAL: {str(exc)[:500]}. Lanjut ke video berikutnya.")
+
+    summary = {
+        "requested": batch_size,
+        "completed": len(completed),
+        "failed": failed,
+        "videos": completed,
+        "youtube_upload": "disabled"
+    }
+    (batch_dir / "BATCH_SUMMARY.json").write_text(
+        json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    zip_path = batch_dir.parent / f"Shorts_Batch_{stamp}.zip"
+    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for file_path in sorted(batch_dir.iterdir()):
+            if file_path.is_file():
+                archive.write(file_path, arcname=file_path.name)
+
+    log(f"SELESAI: {len(completed)}/{batch_size} video berhasil.")
+    log(f"FILE ZIP UNTUK DIUNDUH: {zip_path}")
+    if not completed:
+        raise RuntimeError("Semua video dalam batch gagal dibuat. Periksa log generator di atas.")
 
 if __name__ == "__main__":
     main()

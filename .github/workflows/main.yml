@@ -36,7 +36,10 @@ jobs:
             echo "::error::Tambahkan AGNES_API_KEY atau BIGMODEL_API_KEY di GitHub Secrets"
             exit 1
           fi
-      - run: sudo apt-get install -y ffmpeg
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
       - run: pip install -r requirements.txt
       - name: Generate and upload Short
         run: python main.py

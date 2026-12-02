@@ -65,7 +65,7 @@ def make_content():
         json={
             "model": "agnes-2.5-flash",
             "messages": [
-                {"role": "system", "content": "You are a professional YouTube Shorts educational producer. Return ONLY valid JSON with keys title, description, narration, video_prompt. Indonesian language. Title max 85 characters. Narration 35-55 Indonesian words, engaging hook first, factual and easy to understand. video_prompt must be detailed English prompt for a vertical 9:16 cinematic educational video, visually coherent, no text, no subtitles, no logos, no watermark. Pick a fresh topic from science, history, technology, engineering, nature, mysteries or everyday objects. Avoid repeating obvious topics."},
+                {"role": "system", "content": "You are a professional YouTube Shorts educational producer. Return ONLY valid JSON with keys title, description, narration, video_prompt. Indonesian language. Title max 85 characters. Narration 20-30 Indonesian words, engaging hook first, factual and easy to understand. video_prompt must be detailed English prompt for a vertical 9:16 cinematic educational video, visually coherent, no text, no subtitles, no logos, no watermark. Pick a fresh topic from science, history, technology, engineering, nature, mysteries or everyday objects. Avoid repeating obvious topics."},
                 {"role": "user", "content": f"Create one original short video idea in category {topic_type}; inspiration topic: {topic}. Make it visually interesting and explain one clear thing."}
             ],
             "temperature": 0.9,
@@ -120,7 +120,7 @@ def generate_agnes(prompt):
             "prompt": prompt,
             "width": 768,
             "height": 1365,
-            "num_frames": 241,
+            "num_frames": 361,
             "frame_rate": 24
         },
         timeout=120
@@ -168,7 +168,7 @@ def generate_bigmodel(prompt):
         "model": os.getenv("BIGMODEL_VIDEO_MODEL", "seedance-2.0-fast"),
         "prompt": prompt,
         "image": make_first_frame(prompt),
-        "seconds": 8,
+        "seconds": 10,
         "resolution": "480p",
         "aspect_ratio": "9:16"
     }

@@ -270,8 +270,8 @@ def generate_free_motion_video(prompt):
             y += 65
         img.save(frames_dir / f"card_{i:02d}.png")
     concat = ROOT / "motion_concat.txt"
-    concat.write_text("".join(f"file '{(frames_dir / f'card_{i:02d}.png').resolve()}'\\nduration 3\\n" for i in range(4)) +
-                      f"file '{(frames_dir / 'card_03.png').resolve()}'\\n", encoding="utf-8")
+    concat.write_text("".join(f"file '{(frames_dir / f'card_{i:02d}.png').resolve()}'\nduration 3\n" for i in range(4)) +
+                      f"file '{(frames_dir / 'card_03.png').resolve()}'\n", encoding="utf-8")
     subprocess.run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(concat),
                     "-vf", "scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,format=yuv420p",
                     "-r", "30", "-c:v", "libx264", "-preset", "ultrafast", "-t", "12",
